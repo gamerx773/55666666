@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>MATRIX: SUPREMACY V36.0</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=JetBrains+Mono&display=swap');
+        :root { --neon: #00f2ff; --pink: #ff007a; --gold: #f1c40f; --bg: #000; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: white; font-family: 'JetBrains Mono', monospace; }
+        canvas { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.2; }
+
+        /* HUD */
+        #hud { position: fixed; top: 0; left: 0; right: 0; z-index: 2000; display: none; flex-direction: column; align-items: center; padding: 10px; background: rgba(0,0,0,0.9); border-bottom: 2px solid var(--neon); }
+        .nav-bar { display: flex; gap: 5px; width: 100%; max-width: 600px; justify-content: center; margin-bottom: 8px; }
+        .nav-btn { background: #111; color: white; border: 1px solid #444; padding: 8px 0; border-radius: 4px; font-family: 'Orbitron'; font-size: 0.6rem; cursor: pointer; flex: 1; text-align: center; }
+        .nav-btn.active { background: var(--neon); color: black; border-color: white; }
+
+        /* SCREENS */
+        .screen { position: fixed; inset: 0; z-index: 100; display: none; flex-direction: column; padding: 160px 20px 40px 20px; overflow-y: auto; }
+        .panel { background: rgba(10,10,20,0.95); border: 1px solid var(--neon); border-radius: 12px; padding: 15px; width: 100%; max-width: 500px; margin: 0 auto 15px auto; }
+
+        /* ROLLER */
+        #roller-overlay { position: fixed; inset: 0; z-index: 5000; background: rgba(0,0,0,0.98); display: none; flex-direction: column; align-items: center; justify-content: center; }
+        #roll-window { width: 280px; height: 100px; border: 3px solid var(--neon); overflow: hidden; position: relative; background: #000; }
+        #roll-strip { display: flex; flex-direction: column; }
+        .roll-item { height: 100px; display: flex; align-items: center; justify-content: center; font-size: 3.5rem; }
+
+        /* MATH */
+        #q-text { font-size: 4rem; font-family: 'Orbitron'; color: var(--neon); text-align: center; margin-bottom: 20px; text-shadow: 0 0 15px var(--neon); }
+        #opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 450px; margin: 0 auto; }
+        .math-opt { height: 100px; border-radius: 12px; border: 3px solid var(--neon); background: #000; color: white; font-family: 'Orbitron'; font-size: 2rem; cursor: pointer; }
+
+        /* INDEX */
+        #item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; width: 100%; }
+        .card { background: #111; border: 1px solid #333; padding: 10px; text-align: center; border-radius: 8px; }
+        .r-Common { color: #888; } .r-Rare { color: #00ff88; } .r-Epic { color: #cc00ff; } .r-Legendary { color: #ffaa00; } .r-Mythic { color: #ff0044; }
+
+        /* LB */
+        .lb-box { margin-bottom: 15px; border-bottom: 1px solid #222; padding-bottom: 5px; }
+        .lb-box h4 { font-size: 0.7rem; color: var(--gold); margin: 0 0 5px 0; }
+        .lb-row { display: flex; justify-content: space-between; font-size: 0.65rem; padding: 2px 0; }
+
+        .action-btn { width: 100%; padding: 12px; border-radius: 6px; border: none; font-weight: 900; font-family: 'Orbitron'; cursor: pointer; }
+        .btn-pink { background: var(--pink); color: white; }
+        .btn-gold { background: var(--gold); color: black; margin-top: 10px; }
+        .input-field { width: 100%; padding: 10px; margin: 8px 0; background: #000; border: 1px solid #444; color: white; border-radius: 5px; text-align: center; font-family: 'Orbitron'; }
+    </style>
+</head>
+<body>
+    <canvas id="bg-canvas"></canvas>
+
+    <div id="roller-overlay">
+        <h3 style="font-family:'Orbitron'; color:var(--neon);">SEQUENCING...</h3>
+        <div id="roll-window"><div id="roll-strip"></div></div>
+        <div id="roll-res" style="display:none; text-align:center; margin-top:20px;">
+            <div id="res-ico" style="font-size:4rem;"></div>
+            <div id="res-txt" style="font-family:'Orbitron'; font-size:0.8rem; margin:10px 0;"></div>
+            <button class="action-btn btn-pink" onclick="App.closeRoll()" style="width:150px;">CLAIM</button>
+        </div>
+    </div>
+
+    <div id="hud">
+        <div class="nav-bar">
+            <button class="nav-btn" onclick="Router.go('core')">SOLVE</button>
+            <button class="nav-btn" onclick="Router.go('shop')">SHOP</button>
+            <button class="nav-btn" onclick="App.openIndex()">INDEX</button>
+            <button class="nav-btn" onclick="App.openRank()">RANK</button>
+            <button id="nav-king" class="nav-btn" style="display:none; color:var(--gold);" onclick="Router.go('king')">KING</button>
+        </div>
+        <div style="display:flex; gap:25px; font-family:'Orbitron'; font-size:1rem;">
+            <div style="color:var(--gold);">💎 <span id="gems-val">0</span></div>
+            <div style="color:var(--pink);">RB: <span id="rb-val">0</span></div>
+        </div>
+    </div>
+
+    <div id="screen-core" class="screen"><div id="q-text"></div><div id="opt-grid"></div></div>
+
+    <div id="screen-shop" class="screen">
+        <div class="panel" style="border-color:var(--pink); text-align:center;">
+            <h3 style="color:var(--pink); font-family:'Orbitron'; margin-top:0;">PRESTIGE</h3>
+            <p style="font-size:0.7rem;">Cost: <span id="rb-cost">0</span> Gems</p>
+            <button class="action-btn btn-pink" onclick="App.doRebirth()">REBIRTH (+100% GEMS)</button>
+        </div>
+        <div class="panel" style="text-align:center;">
+            <h3 style="color:var(--gold); font-family:'Orbitron'; margin-top:0;">LUCKY BLOCKS</h3>
+            <p style="font-size:0.7rem;">System Stock: <span id="stock-val">0</span></p>
+            <button class="action-btn" style="background:var(--neon); color:black;" onclick="App.buyBlock()">BUY BLOCK (100 💎)</button>
+        </div>
+    </div>
+
+    <div id="screen-collection" class="screen"><div id="item-grid"></div></div>
+    <div id="screen-rank" class="screen"><div class="panel" id="rank-list"></div></div>
+
+    <div id="screen-king" class="screen">
+        <div class="panel" style="border-color:var(--gold)">
+            <h3 style="color:var(--gold); margin-top:0;">KING'S DESK</h3>
+            <input type="number" id="stock-in" class="input-field" placeholder="ADD STOCK">
+            <button class="action-btn btn-gold" onclick="App.addStock()">UPDATE STOCK</button>
+            <button class="action-btn btn-gold" onclick="App.dispatchGems()">DISPATCH 1,000 GEMS TO ALL</button>
+        </div>
+    </div>
+
+    <div id="screen-auth" style="position:fixed; inset:0; z-index:9999; background:black; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+        <h1 style="font-family:'Orbitron'; color:var(--neon); letter-spacing:10px;">MATRIX</h1>
+        <input type="text" id="u-in" class="input-field" style="width:250px;" placeholder="ID">
+        <input type="password" id="p-in" class="input-field" style="width:250px;" placeholder="KEY">
+        <button class="action-btn btn-pink" style="width:250px;" onclick="Auth.login()">ENTER</button>
+    </div>
+
+<script>
+const firebaseConfig = { databaseURL: "https://nexus-firebase-900d4-default-rtdb.firebaseio.com/" };
+firebase.initializeApp(firebaseConfig);
+const DB = firebase.database();
+
+const SPECIES = [
+    {n:"Grizzly",i:"🐻",r:"Legendary",v:10},{n:"Rex",i:"🦖",r:"Legendary",v:10},
+    {n:"Dragon",i:"🐉",r:"Mythic",v:50},{n:"Wolf",i:"🐺",r:"Epic",v:5},
+    {n:"Fox",i:"🦊",r:"Epic",v:5},{n:"Husky",i:"🐶",r:"Rare",v:2},{n:"Bunny",i:"🐰",r:"Common",v:1}
+];
+
+const App = {
+    init(user) {
+        this.u = user.name; this.gems = user.gems; this.rb = user.rebirth || 0;
+        this.start = Date.now();
+        this.sync(); this.nextQ(); this.initFX();
+        setInterval(() => DB.ref('users/'+this.u+'/playTime').transaction(t => (t||0) + 1), 60000);
+    },
+    sync() {
+        DB.ref('users/'+this.u).on('value', s => {
+            const d = s.val(); if(!d) return;
+            this.gems = d.gems; this.rb = d.rebirth || 0;
+            document.getElementById('gems-val').innerText = Math.floor(this.gems).toLocaleString();
+            document.getElementById('rb-val').innerText = this.rb;
+            document.getElementById('rb-cost').innerText = ((this.rb+1)*10000).toLocaleString();
+        });
+        DB.ref('system/stock').on('value', s => document.getElementById('stock-val').innerText = s.val() || 0);
+    },
+    nextQ() {
+        let a = Math.floor(Math.random()*20), b = Math.floor(Math.random()*20);
+        this.ans = a + b; document.getElementById('q-text').innerText = `${a}+${b}`;
+        const grid = document.getElementById('opt-grid'); grid.innerHTML = '';
+        [this.ans, this.ans+2, this.ans-3, this.ans+5].sort(()=>Math.random()-0.5).forEach(o => {
+            const btn = document.createElement('button'); btn.className = 'math-opt'; btn.innerText = o;
+            btn.onclick = () => { if(o===this.ans) { this.gems += 50 * (1 + this.rb); confetti(); DB.ref('users/'+this.u+'/gems').set(this.gems); } this.nextQ(); };
+            grid.appendChild(btn);
+        });
+    },
+    doRebirth() {
+        const cost = (this.rb + 1) * 10000;
+        if(this.gems < cost) return alert("INSUFFICIENT GEMS");
+        if(confirm("REBIRTH? GEMS WILL RESET TO 0.")){
+            DB.ref('users/'+this.u).update({ gems: 0, rebirth: this.rb + 1 });
+        }
+    },
+    async buyBlock() {
+        const s = await DB.ref('system/stock').once('value');
+        if(s.val() <= 0) return alert("OUT OF STOCK");
+        if(this.gems < 100) return alert("LOW GEMS");
+        DB.ref('system/stock').set(s.val()-1);
+        this.gems -= 100; DB.ref('users/'+this.u+'/gems').set(this.gems);
+        this.startRoll();
+    },
+    startRoll() {
+        const ov = document.getElementById('roller-overlay');
+        const st = document.getElementById('roll-strip');
+        ov.style.display = 'flex'; st.innerHTML = ''; st.style.transition = 'none'; st.style.transform = 'translateY(0)';
+        for(let i=0; i<21; i++){
+            let pick = SPECIES[Math.floor(Math.random()*SPECIES.length)];
+            st.innerHTML += `<div class="roll-item">${pick.i}</div>`;
+        }
+        const win = SPECIES[Math.floor(Math.random()*SPECIES.length)];
+        const mut = Math.random() > 0.92 ? 'Royal' : 'Normal';
+        setTimeout(() => { st.style.transition = 'transform 3s cubic-bezier(0.1,0,0.1,1)'; st.style.transform = 'translateY(-2000px)'; }, 50);
+        setTimeout(() => {
+            document.getElementById('roll-res').style.display = 'block';
+            document.getElementById('res-ico').innerText = win.i;
+            document.getElementById('res-txt').innerText = `${mut} ${win.r} ${win.n}`.toUpperCase();
+            DB.ref('users/'+this.u+'/backpack').push({...win, mut});
+        }, 3200);
+    },
+    closeRoll() { document.getElementById('roller-overlay').style.display='none'; document.getElementById('roll-res').style.display='none'; },
+    openIndex() {
+        Router.go('collection'); const g = document.getElementById('item-grid'); g.innerHTML = '';
+        DB.ref('users/'+this.u+'/backpack').once('value', s => {
+            s.forEach(c => {
+                const i = c.val();
+                g.innerHTML += `<div class="card"><div style="font-size:2rem;">${i.i}</div><div class="card-name r-${i.r}">${i.mut} ${i.n}</div></div>`;
+            });
+        });
+    },
+    openRank() {
+        Router.go('rank'); const box = document.getElementById('rank-list'); box.innerHTML = 'Crunching Data...';
+        DB.ref('users').once('value', s => {
+            let p = []; s.forEach(x => {
+                let d = x.val(), val = 0; if(d.backpack) Object.values(d.backpack).forEach(a => val += a.v || 1);
+                p.push({n:x.key, g:d.gems||0, r:d.rebirth||0, t:d.playTime||0, v:val});
+            });
+            const topG = [...p].sort((a,b)=>b.g-a.g).slice(0,3);
+            const topR = [...p].sort((a,b)=>b.r-a.r).slice(0,3);
+            const topT = [...p].sort((a,b)=>b.t-a.t).slice(0,3);
+            const topV = [...p].sort((a,b)=>b.v-a.v).slice(0,3);
+            let h = `<div class="lb-box"><h4>💎 WEALTH</h4>`;
+            topG.forEach(u => h += `<div class="lb-row"><span>${u.n}</span><span>${Math.floor(u.g)}</span></div>`);
+            h += `</div><div class="lb-box"><h4>✨ REBIRTHS</h4>`;
+            topR.forEach(u => h += `<div class="lb-row"><span>${u.n}</span><span>${u.r}</span></div>`);
+            h += `</div><div class="lb-box"><h4>⌛ TIME (MIN)</h4>`;
+            topT.forEach(u => h += `<div class="lb-row"><span>${u.n}</span><span>${u.t}m</span></div>`);
+            h += `</div><div class="lb-box"><h4>🏆 COLLECTION VALUE</h4>`;
+            topV.forEach(u => h += `<div class="lb-row"><span>${u.n}</span><span>${u.v} Pts</span></div>`);
+            box.innerHTML = h + `</div>`;
+        });
+    },
+    addStock() { const v = parseInt(document.getElementById('stock-in').value); DB.ref('system/stock').transaction(s => (s||0)+v); alert("STOCK SET"); },
+    dispatchGems() { DB.ref('users').once('value', s => { s.forEach(x => DB.ref('users/'+x.key+'/gems').transaction(g => (g||0)+1000)); alert("SENT!"); }); },
+    initFX() {
+        const sc = new THREE.Scene(); const cam = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const ren = new THREE.WebGLRenderer({canvas: document.getElementById('bg-canvas'), alpha:true});
+        ren.setSize(window.innerWidth, window.innerHeight);
+        const geo = new THREE.TorusKnotGeometry(10, 3, 100, 16);
+        const mat = new THREE.MeshBasicMaterial({color: 0x00f2ff, wireframe: true});
+        const m = new THREE.Mesh(geo, mat); sc.add(m); cam.position.z = 30;
+        const animate = () => { requestAnimationFrame(animate); m.rotation.x += 0.01; m.rotation.y += 0.01; ren.render(sc, cam); };
+        animate();
+    }
+};
+
+const Router = { go(s) { document.querySelectorAll('.screen').forEach(x => x.style.display='none'); document.getElementById('screen-'+s).style.display = (s==='core'?'flex':'block'); }};
+const Auth = { login: async function() {
+    const u = document.getElementById('u-in').value.toUpperCase().trim(), p = document.getElementById('p-in').value.trim();
+    if(!u || !p) return;
+    const s = await DB.ref('users/'+u).once('value');
+    let d = s.val();
+    if(!d) { d = {name:u, pass:p, gems:500, rebirth:0, playTime:0}; await DB.ref('users/'+u).set(d); }
+    if(d.pass === p) {
+        document.getElementById('screen-auth').style.display='none'; document.getElementById('hud').style.display='flex';
+        if(u === 'KING') document.getElementById('nav-king').style.display='block';
+        App.init(d); Router.go('core');
+    }
+}};
+</script>
+</body>
+</html>
